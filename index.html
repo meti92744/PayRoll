@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Payroll">
+<title>Payroll</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8eef0;--card:#fff;--ink:#13293d;--mute:#5b6b7a;--line:#cfd9de;--accent:#0b7a5e;--on:#fff}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c26;--card:#182a37;--ink:#e8f1f4;--mute:#9db0bd;--line:#2e4453;--accent:#3fc59d;--on:#08231b}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px Barlow,system-ui,sans-serif;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));max-width:480px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h2{font-size:18px;margin-bottom:10px}
+section{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px}
+.net{border-top:6px solid var(--accent)}
+#net{font:700 56px 'Barlow Condensed',sans-serif;line-height:1.1}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-top:1px dashed var(--line)}
+.mute{color:var(--mute);font-size:14px}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:10px}
+input,select{display:block;width:100%;margin-top:4px;padding:12px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:48px}
+header select{width:auto;margin:0}
+nav{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px}
+nav button{width:auto;flex:none;background:var(--card);color:var(--ink);padding:10px 16px}
+nav button[aria-current=true]{background:var(--accent);color:var(--on)}
+#slip{margin-bottom:12px}
+button{font:600 16px Barlow,sans-serif;border:0;border-radius:8px;padding:14px;width:100%;background:var(--accent);color:var(--on)}
+li{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li button{width:auto;background:none;color:var(--mute);border:1px solid var(--line);padding:8px 12px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>Payroll</h1><select id="year" aria-label="Year"></select></header>
+<input type="hidden" id="month">
+<nav id="tabs" aria-label="Months"></nav>
+
+<section class="net">
+  <div class="mute">Total pay (EGP)</div>
+  <div id="net"></div>
+  <div class="row"><span>Basic salary</span><b id="basic"></b></div>
+  <div class="row"><span>Overtime</span><b id="otPay"></b></div>
+  <div class="row"><span>Bonus</span><b id="bonusOut"></b></div>
+  <div class="row"><span>Overtime hours worked</span><b id="hours"></b></div>
+  <div class="row"><span>Total extra days</span><b id="days"></b></div>
+</section>
+
+<button id="slip">Save payslip image</button>
+
+<section>
+  <h2>Add overtime</h2>
+  <label>Date<input type="date" id="date"></label>
+  <label>Overtime type<select id="rate"><option value="2">1 hour = 2 hours</option><option value="1.5">1 hour = 1.5 hours</option></select></label>
+  <label>Hours worked<input type="number" id="h" inputmode="decimal" min="0" step="0.25" placeholder="e.g. 3"></label>
+  <button id="add">Add overtime</button>
+  <ul id="list"></ul>
+</section>
+
+<section>
+  <h2>Bonus this month</h2>
+  <label>Amount<input type="number" id="bonus" inputmode="decimal" min="0" placeholder="0"></label>
+</section>
+
+<section>
+  <h2>Settings</h2>
+  <label>Name on payslip<input id="name" placeholder="Optional"></label>
+  <label>Basic salary<input type="number" id="salary" inputmode="decimal" min="0" placeholder="Enter your salary"></label>
+  <label>Working hours per day<input type="number" id="hpd" inputmode="decimal" min="1" max="24"></label>
+  <div class="mute" id="rates"></div>
+</section>
+
+<script>
+const KEY='payroll-v1',$=id=>document.getElementById(id);
+let data={name:'',salary:'',hpd:8,months:{}};
+try{data=Object.assign(data,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date(),today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+$('month').value=today.slice(0,7);$('date').value=today;
+const month=(k=$('month').value)=>data.months[k]||(data.months[k]={bonus:'',ot:[]});
+const fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+function render(){
+  tabs();
+  const m=month(),salary=+data.salary||0,hpd=+data.hpd||8,day=salary/26,hour=day/hpd;
+  const hours=m.ot.reduce((s,e)=>s+e.hours,0),paid=m.ot.reduce((s,e)=>s+e.hours*e.rate,0);
+  const ot=paid*hour,bonus=+m.bonus||0;
+  $('net').textContent=fmt(salary+ot+bonus);
+  $('basic').textContent=fmt(salary);$('otPay').textContent=fmt(ot);$('bonusOut').textContent=fmt(bonus);
+  $('hours').textContent=fmt(hours);$('days').textContent=fmt(paid/hpd);
+  $('rates').textContent=`Day rate: ${fmt(day)} (salary ÷ 26). Hour rate: ${fmt(hour)}.`;
+  $('list').replaceChildren(...[...m.ot].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>{
+    const li=document.createElement('li'),t=document.createElement('span'),b=document.createElement('button');
+    t.textContent=`${e.date}: ${fmt(e.hours)} h × ${e.rate} = ${fmt(e.hours*e.rate*hour)}`;
+    b.textContent='Delete';
+    b.onclick=()=>{if(b.textContent==='Delete'){b.textContent='Confirm';return}m.ot.splice(m.ot.indexOf(e),1);save();render()};
+    li.append(t,b);return li;
+  }));
+}
+function loadMonth(){$('bonus').value=month().bonus;render()}
+const NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const has=k=>{const m=data.months[k];return !!m&&(m.ot.length>0||+m.bonus>0)};
+function tabs(){
+  const [y,mm]=$('month').value.split('-');
+  const years=[...new Set([+y,now.getFullYear(),now.getFullYear()-1,now.getFullYear()+1,...Object.keys(data.months).map(k=>+k.slice(0,4))])].sort();
+  $('year').replaceChildren(...years.map(v=>new Option(v,v,false,v===+y)));
+  $('tabs').replaceChildren(...NAMES.map((n,i)=>{
+    const k=`${y}-${pad(i+1)}`,b=document.createElement('button');
+    b.textContent=n+(has(k)?' •':'');
+    b.setAttribute('aria-current',i+1===+mm);
+    b.onclick=()=>{$('month').value=k;loadMonth()};
+    return b;
+  }));
+  const cur=$('tabs').children[+mm-1];
+  $('tabs').scrollLeft=cur.offsetLeft-$('tabs').offsetLeft-120;
+}
+$('year').onchange=()=>{$('month').value=$('year').value+$('month').value.slice(4);loadMonth()};
+$('slip').onclick=()=>{
+  const k=$('month').value,m=month(),title=`${NAMES[+k.slice(5)-1]} ${k.slice(0,4)}`;
+  const hour=(+data.salary||0)/26/(+data.hpd||8);
+  const rows=[['Basic salary',$('basic').textContent],
+    ...[...m.ot].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>[`OT ${e.date}: ${fmt(e.hours)} h × ${e.rate}`,fmt(e.hours*e.rate*hour)]),
+    ['Total overtime',$('otPay').textContent],['Bonus',$('bonusOut').textContent],
+    ['Overtime hours worked',$('hours').textContent],['Total extra days',$('days').textContent]];
+  const c=document.createElement('canvas');c.width=1080;c.height=540+rows.length*80;
+  const x=c.getContext('2d'),text=(t,px,y,size,color,align='left',w=600)=>{x.font=`${w} ${size}px Barlow, sans-serif`;x.fillStyle=color;x.textAlign=align;x.fillText(t,px,y,920)};
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  x.fillStyle='#13293d';x.fillRect(0,0,c.width,230);
+  text('Payslip',80,115,72,'#fff');text(title,80,180,40,'#cfd9de');
+  text(data.name,1000,180,40,'#cfd9de','right');
+  rows.forEach((r,i)=>{const y=320+i*80;text(r[0],80,y,34,'#5b6b7a','left',400);text(r[1],1000,y,36,'#13293d','right');x.fillStyle='#cfd9de';x.fillRect(80,y+28,920,2)});
+  const y=c.height-170;x.fillStyle='#0b7a5e';x.fillRect(60,y,960,120);
+  text('Total pay (EGP)',100,y+75,38,'#fff');text($('net').textContent,980,y+83,64,'#fff','right');
+  const url=c.toDataURL('image/png'),name=`payslip-${k}.png`;
+  const bytes=Uint8Array.from(atob(url.split(',')[1]),ch=>ch.charCodeAt(0));
+  const file=new File([bytes],name,{type:'image/png'});
+  const download=()=>{const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()};
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')download()});
+  else download();
+};
+$('add').onclick=()=>{
+  const h=+$('h').value,date=$('date').value;
+  if(!(h>0)||!date){$('h').focus();return}
+  $('month').value=date.slice(0,7);
+  month().ot.push({date,hours:h,rate:+$('rate').value});
+  $('h').value='';save();loadMonth();
+};
+$('bonus').oninput=()=>{month().bonus=$('bonus').value;save();render()};
+for(const id of ['name','salary','hpd']){$(id).value=data[id];$(id).oninput=()=>{data[id]=$(id).value;save();render()}}
+loadMonth();
+</script>
+</body>
+</html>
